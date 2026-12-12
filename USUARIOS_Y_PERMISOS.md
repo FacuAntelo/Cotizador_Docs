@@ -300,6 +300,34 @@ cuenta, y cada usuario carga las suyas desde **el menú de su usuario** (arriba 
   bastara el usuario, cualquiera podría escribir la cuenta de otro con una contraseña
   inventada y usar su sesión. Con una contraseña distinta, intenta su propio login; si está
   mal, falla y se le avisa.
+- **Se prueba antes de guardarla.** Al cargarla o cambiarla (Enter o «Probar y guardar»; no
+  con cada tecla, porque cada intento fallido cuenta en Nissan y puede bloquear la cuenta) se
+  prueba el login con un cliente aparte, sin ocupar un lugar del pool: en el EPC solo el
+  portal, sin tomar la licencia. Si entra, queda `conectada`. Si el servicio la rechaza, no se
+  guarda y la ventana dice por qué (`contrasena_rechazada`, `cuenta_bloqueada` o
+  `contrato_pendiente`). Si no responde en 75 segundos, se guarda `sin_probar` con un aviso y
+  se prueba en la próxima consulta. Si ya hay una sesión conectada con esa misma cuenta, no se
+  vuelve a loguear. «Cargar y asignar a varios» la prueba una sola vez para todos.
+- **Freno por cuenta de Nissan** (`app/services/account_guard.py`). Cada contraseña rechazada
+  acerca el bloqueo de la cuenta en Nissan, y una cuenta puede estar cargada a todo un
+  mostrador. Por eso se cuentan los rechazos de la cuenta (servicio y usuario, sin mayúsculas),
+  sumando a todos los que la tienen, y no los intentos que entran ni el contrato pendiente.
+  Con `RATE_LIMIT_CUENTAS` rechazos (6 cada 15 minutos y 30 por día) no se prueba otra
+  contraseña de esa cuenta hasta que pase la ventana: responde 429 con el tiempo de espera.
+  Cuentan los rechazos al cargarla y al usarla. Vive en memoria; reiniciar lo vacía.
+- **Si después la rechaza** (la cambiaron en Nissan), queda `rechazada` en la base para todos
+  los que la comparten (es la misma huella), y no se vuelve a probar, ni después de reiniciar
+  el backend, hasta que alguien cargue la nueva: es un solo intento fallido en Nissan, no uno
+  por empleado ni por reinicio. Cada consulta de ese servicio responde 409 con
+  `detail: {code, servicio, message}`. La píldora queda roja y
+  es un botón «Actualizar contraseña»; la primera vez en la carga de la página se abre sola la
+  ventana de la cuenta, con el usuario a la vista y la contraseña nueva para escribir. Cada
+  lugar que falló (vehículo, cotización, stock, localizador, vista previa del pedido) muestra
+  el motivo con el mismo botón. Al guardar la nueva, la sesión frenada se cierra y la próxima
+  consulta vuelve a entrar. La nueva queda solo para quien la cargó: los demás que compartían
+  la cuenta siguen con la vieja, rechazada, hasta que cada uno la escriba o un Administrador
+  se la cargue a todos juntos («Sumar empleados» en Administración → Cuentas). Una contraseña
+  nueva rechazada al probarla no cambia nada de nadie: quien la escribió conserva la que tenía.
 - **EPC:** cada cuenta distinta es un navegador abierto con su licencia. Compartir la sesión
   evita además que dos usuarios con la misma cuenta se saquen la licencia entre ellos. Cada
   navegador ocupa memoria, así que hay un máximo de sesiones de EPC abiertas
@@ -319,9 +347,9 @@ cuenta, y cada usuario carga las suyas desde **el menú de su usuario** (arriba 
 - Las sesiones se cierran tras `SESSION_KEEPALIVE_HOURS` sin uso. Al arrancar se precalientan
   las cuentas que se usaron en el último día.
 - Las píldoras de EPC y SAP de arriba muestran la sesión de la cuenta del usuario que mira.
-- Sin una cuenta cargada, esa parte del cotizador avisa «Cargá tu cuenta de EPC desde el menú
-  de tu usuario, arriba a la derecha» y el resto sigue andando. La píldora de EPC o SAP sin
-  cuenta es un botón «Cargar cuenta» que abre la ventana de esa cuenta con el formulario listo.
+- Sin una cuenta cargada, esa parte del cotizador avisa «Falta tu cuenta de EPC: cargala para
+  seguir» con un botón «Cargar cuenta», y el resto sigue andando. La píldora de EPC o SAP sin
+  cuenta es el mismo botón: abre la ventana de esa cuenta con el formulario listo.
 - Los logs, las alertas y Monitoreo identifican la cuenta por su id: nunca el usuario ni la
   contraseña de la cuenta.
 - `EPC_USERNAME`, `EPC_PASSWORD`, `SAP_USERNAME`, `SAP_PASSWORD`, `SIMETRICAL_USERNAME`,
