@@ -90,7 +90,8 @@ tener presente. El resto queda como en `.env.example`.
 | `SYSTEM_DATABASE_URL` | `cotizador_sistema` | Lo que no es de una sola organización (login, agente del DMS, alertas, consola, plataforma). Se saltea RLS. |
 | `MIGRATIONS_DATABASE_URL` | `cotizador_owner` | El dueño de las tablas: migraciones, particiones y limpieza. El backend no arranca si las tres no usan usuarios distintos. |
 | `RATE_LIMIT_ENABLED` | `true` | Sin límites, cualquiera prueba contraseñas sin parar o gasta la IA. El backend no arranca con `false`. |
-| `RATE_LIMIT_LOGIN` | `5/15min` | Intentos de ingreso por IP (la IP real, ver abajo). |
+| `RATE_LIMIT_LOGIN` | `20/15min` | Ingresos **fallidos** por IP (la IP real, ver abajo) que bloquean esa red. Hasta 2026-12-03 el `.env` decía `5/15min` y contaba también los buenos: cambiar la línea (o borrarla, y vale el valor por defecto). |
+| `RATE_LIMIT_LOGIN_CONFIABLE` | Sin poner (`50/15min`) | Lo mismo para una IP desde la que ya entró bien un usuario hace poco. |
 | `AUTH_LOCKOUT_FAILURES` / `AUTH_LOCKOUT_MINUTES` | `5` / `15` | Contraseñas mal seguidas que bloquean el usuario, y por cuánto. |
 | `SSE_KEEPALIVE_SECONDS` | `20` | Cloudflare corta a los 100 segundos sin recibir nada: Cotizar manda un «sigo» si no hay novedades. |
 | `ALERT_USER_LOGIN_FAILURES` / `ALERT_USER_LOGIN_WINDOW_MINUTES` | `20` / `15` | Alerta de muchos ingresos fallidos (en Monitoreo y en el log). |
@@ -532,6 +533,7 @@ Después de cualquier cambio de configuración:
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-03 | El freno del login por IP cuenta solo los ingresos fallidos, con IPs confiables; la plataforma ve y desbloquea las IPs en Registro de seguridad. Hay que cambiar `RATE_LIMIT_LOGIN` en el `.env`. La migración 0024 corre sola al arrancar. |
 | 2026-11-19 | Publicación automática: GitHub Actions corre los tests y mueve `publicable`; `scripts/publicar.ps1` publica de noche con respaldo, vuelta atrás y tag con la fecha. Falta dejarla andando en la PC (claves SSH y la tarea). |
 | 2026-11-16 | Revisión de seguridad (`PLAN_SEGURIDAD.md`), en la rama `menu-usuario`: tope de tamaño de los pedidos, `ALLOWED_HOSTS`, tope de IA por organización, el bloqueo ya no confirma la contraseña, una sesión se ata a la PC una sola vez y Grafana pide usuario. |
 | 2026-11-15 | Cloudflare manda la ubicación de cada pedido («Add visitor location headers»), para Mis dispositivos. La guarda la migración 0017 desde que se publique la rama `menu-usuario`. |

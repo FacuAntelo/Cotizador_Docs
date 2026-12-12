@@ -227,15 +227,43 @@ agente del DMS, que usa su propio token.
   corta todas las suyas.
 - **Protección contra CSRF:** las rutas que escriben exigen un header propio del front, que un
   sitio ajeno no puede mandar sin pasar por CORS.
-- **Fuerza bruta:** además del límite por IP que ya existe (`RATE_LIMIT_LOGIN`), bloqueo de
-  15 minutos después de 5 fallos seguidos del mismo usuario; un Administrador puede
-  desbloquearlo antes. Siempre el mismo mensaje («usuario o contraseña incorrectos») y nunca la
-  contraseña en el log. Con el usuario bloqueado, el login responde «usuario bloqueado, probá
-  en N minutos» **con la contraseña bien o mal**, sin mirarla y sin sumar intentos: durante el
-  bloqueo no se puede seguir probando ni saber si se acertó. Quien hizo los 5 intentos se entera
-  de que el usuario existe; a cambio, el usuario de verdad sabe por qué no entra. Lo mismo vale
-  con la sesión abierta: confirmar la contraseña y cambiarla responden «usuario bloqueado», y
-  confirmar tiene además el límite del login (`RATE_LIMIT_LOGIN`, por usuario).
+- **Fuerza bruta:** dos frenos, uno por usuario y otro por IP.
+  - **Por usuario:** bloqueo de 15 minutos después de 5 fallos seguidos del mismo usuario; un
+    Administrador de su organización puede desbloquearlo antes. Siempre el mismo mensaje
+    («usuario o contraseña incorrectos») y nunca la contraseña en el log. Con el usuario
+    bloqueado, el login responde «Usuario bloqueado por N minutos. Un administrador de tu
+    organización puede desbloquearlo antes.» **con la contraseña bien o mal**, sin mirarla y sin
+    sumar intentos: durante el bloqueo no se puede seguir probando ni saber si se acertó. Quien
+    hizo los 5 intentos se entera de que el usuario existe; a cambio, el usuario de verdad sabe
+    por qué no entra. Lo mismo vale con la sesión abierta: confirmar la contraseña y cambiarla
+    responden «usuario bloqueado», y confirmar y «Usar acá» tienen además su límite por usuario
+    (`RATE_LIMIT_CONTRASENA`, 5 cada 15 minutos, cuenta todos los intentos).
+  - **Por IP** (`app/services/login_guard.py`): cuenta solo los ingresos fallidos (contraseña o
+    código mal, usuarios que no existen, y cualquier intento con un usuario ya bloqueado: ahí la
+    contraseña no se mira, pero sin contarlos se podía insistir sin fin sin que la IP se
+    bloqueara). No cuentan los ingresos buenos ni el paso de «falta el código». Con `RATE_LIMIT_LOGIN` (20
+    fallidos en 15 minutos) la IP queda bloqueada 15 minutos y responde 429 `red_bloqueada`:
+    «Ingreso bloqueado en esta red por N minutos. El soporte de OEMIA puede desbloquearlo
+    antes.» Frena todos los ingresos desde esa IP, no solo los de una organización: si no, la
+    respuesta dejaría adivinar qué usuarios existen. Antes (hasta 2026-12-03) contaba también
+    los ingresos buenos con 5 cada 15 minutos, y un taller entero detrás de una misma IP quedaba
+    afuera al sexto ingreso.
+  - **IP confiable:** desde ella entró bien algún usuario en los últimos `LOGIN_TRUSTED_IP_DAYS`
+    días (30). Tolera `RATE_LIMIT_LOGIN_CONFIABLE` (50 en 15 minutos). Pierde la confianza con
+    tantos fallidos seguidos como el límite normal (20) sin ningún ingreso bueno en el medio, y
+    la recupera con el próximo ingreso bueno. Alguien con una cuenta válida puede mantener su IP
+    confiable entrando entre intento e intento, pero igual cada usuario se bloquea a los 5.
+  - **Solo la plataforma** ve las IPs bloqueadas (con los usuarios y organizaciones que se
+    probaron) y las confiables (con quiénes entran desde ahí), y las desbloquea, en
+    Administración → Registro de seguridad. El bloqueo y el desbloqueo quedan en el registro
+    (`bloqueo_ip`, `desbloqueo_ip`, sin organización) y en Monitoreo salta la alerta
+    `ip_bloqueada:<ip>`. Vive en memoria: reiniciar el backend desbloquea todo; las confiables se
+    rearman al arrancar con los ingresos del registro.
+  - **Intentos restantes:** el 401 de `credenciales` y `codigo_incorrecto` trae
+    `bloqueo: {intentos, minutos}`, lo mismo para todos exista o no el usuario. El front cuenta
+    los fallidos de cada usuario escrito en esa pestaña (sessionStorage, con el hash del usuario)
+    y avisa cuando quedan 2 o menos. Puede quedarse corto: el backend cuenta en todas las PCs y su
+    contador vuelve a cero solo con un ingreso bueno o al bloquear.
 - **Alta:** el admin crea el usuario con una contraseña temporal y el usuario la cambia al
   entrar. No hay mails: si alguien la olvida, un admin se la resetea.
 - **El administrador de plataforma se crea con un comando** en la PC del servidor

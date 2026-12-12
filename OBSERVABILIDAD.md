@@ -353,7 +353,11 @@ mientras tanto**. Cada ruta pertenece a un grupo:
 | `integraciones` | `POST /epc*`, `POST /sap/stock`, `GET /localizador/{…}` | `300/min` | Que un error en loop no castigue al EPC ni a SAP |
 | `escrituras` | El resto de los POST/PUT/PATCH/DELETE | `120/min` | Abuso o errores en loop |
 | `telemetria` | `POST /telemetria` | `60/min` | Basura |
-| `login` | `POST /auth/login` (cuando exista) | `5/15min` | Fuerza bruta |
+| `contrasena` | `POST /auth/usar-aca`, `/auth/confirmar-contrasena` | `5/15min` | Probar contraseñas con la sesión abierta |
+
+El login no pasa por esta tabla: lo frena `app/services/login_guard.py`, por IP y contando
+solo los ingresos fallidos (`RATE_LIMIT_LOGIN`, `RATE_LIMIT_LOGIN_CONFIABLE`; ver
+USUARIOS_Y_PERMISOS.md, «Fuerza bruta»).
 
 Sin límite: los GET (salvo el localizador), las lecturas que el front pide por cada fila
 de la cotización (`POST /dms/stock`, `/precios/consultar`, `/compatibilidades/consultar`) y
@@ -499,6 +503,7 @@ login y del permiso `monitoreo.ver`.
 | `gasto_ia_organizacion:<id>` | crítica | Una organización llegó a su tope del día y quedó sin IA. Con uso normal no pasa: revisar en Monitoreo → Costos IA quién la usó | `LLM_ORG_HARD_BUDGET_USD` |
 | `login_epc`, `login_sap`, `login_localizador` | crítica | Fallaron los últimos 3 logins seguidos | `ALERT_LOGIN_FAILURES` |
 | `ingresos_fallidos` | advertencia | Hubo 20 ingresos fallidos al cotizador (contraseña o código mal, usuarios que no existen) en los últimos 15 min, sumando todas las organizaciones. Dice desde cuántas IPs: muchas es un ataque repartido. Cada intento ya lo frenan el límite por IP y el bloqueo del usuario; esto avisa que está pasando | `ALERT_USER_LOGIN_FAILURES` (0 la apaga), `ALERT_USER_LOGIN_WINDOW_MINUTES` |
+| `ip_bloqueada:<ip>` | advertencia | El freno del login bloqueó esa IP por ingresos fallidos. Dice hasta qué hora y cuántos fueron; se resuelve sola al desbloquearla (Administración → Registro de seguridad) o al vencer | `RATE_LIMIT_LOGIN`, `RATE_LIMIT_LOGIN_CONFIABLE` |
 | `login_bloqueado_sap`, `login_bloqueado_localizador` | crítica | Se rechazó el usuario o la cuenta está bloqueada y se dejó de reintentar. **Avisa en el momento**, sin esperar la revisión | — |
 | `stock_taller_desactualizado` | advertencia | El stock del DMS está desactualizado en horario de atención | `ALERT_DMS_BUSINESS_HOURS` (`08-19`), `ALERT_DMS_BUSINESS_DAYS` |
 | `event_loop_bloqueado` | advertencia | El loop se atrasó más de 1 s | `ALERT_LOOP_LAG_MS` |
@@ -738,7 +743,7 @@ Todas en el `.env` del backend (con su explicación en `.env.example` y en el do
 | Logs | `LOG_LEVEL`, `LOG_FORMAT`, `LOG_FILE`, `LOG_RETENTION_DAYS`, `LOG_QUIET_LOGGERS` |
 | Requests | `OBS_SLOW_REQUEST_SECONDS`, `OBS_EXCLUDED_PATHS`, `OBS_QUIET_PATHS`, `OBS_WRITER_BATCH_SIZE`, `OBS_WRITER_FLUSH_SECONDS`, `OBS_WRITER_MAX_QUEUE`, `OBS_TIMEZONE`, `CORS_ORIGINS` |
 | Costos de la IA | `ANTHROPIC_CACHE_TTL`, `LLM_DAILY_BUDGET_USD`, `LLM_BUDGET_WARN_RATIO`, `LLM_BUDGET_ACTION`, `LLM_ORG_HARD_BUDGET_USD`, `LLM_PRICES_FILE` |
-| Límites de uso | `RATE_LIMIT_ENABLED`, `RATE_LIMIT_IA`, `RATE_LIMIT_INTEGRACIONES`, `RATE_LIMIT_ESCRITURAS`, `RATE_LIMIT_TELEMETRIA`, `RATE_LIMIT_LOGIN`, `MAX_CONCURRENT_QUOTES`, `MAX_CONCURRENT_QUOTES_RETRY_SECONDS` |
+| Límites de uso | `RATE_LIMIT_ENABLED`, `RATE_LIMIT_IA`, `RATE_LIMIT_INTEGRACIONES`, `RATE_LIMIT_ESCRITURAS`, `RATE_LIMIT_TELEMETRIA`, `RATE_LIMIT_CONTRASENA`, `RATE_LIMIT_LOGIN`, `RATE_LIMIT_LOGIN_CONFIABLE`, `LOGIN_TRUSTED_IP_DAYS`, `MAX_CONCURRENT_QUOTES`, `MAX_CONCURRENT_QUOTES_RETRY_SECONDS` |
 | Recursos | `LOOP_LAG_CHECK_SECONDS`, `LOOP_LAG_WARN_MS`, `RUNTIME_SAMPLE_SECONDS` |
 | Alertas | `ALERTS_ENABLED`, `ALERTS_CHECK_SECONDS`, `ALERTS_REPEAT_MINUTES`, `ALERT_ERROR_RATE_PCT`, `ALERT_ERROR_RATE_WINDOW_MINUTES`, `ALERT_MIN_REQUESTS`, `ALERT_QUOTE_P95_SECONDS`, `ALERT_QUOTE_WINDOW_MINUTES`, `ALERT_QUOTE_MIN_SAMPLES`, `ALERT_LOGIN_FAILURES`, `ALERT_LOOP_LAG_MS`, `ALERT_DMS_BUSINESS_HOURS`, `ALERT_DMS_BUSINESS_DAYS` |
 | Telemetría del front | `TELEMETRY_MAX_EVENTS`, `TELEMETRY_MAX_BYTES` (y `VITE_TELEMETRY` en el front) |
