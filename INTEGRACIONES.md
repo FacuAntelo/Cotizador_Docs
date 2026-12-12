@@ -448,6 +448,14 @@ Por eso el backend agrupa y mide distancias con su propia tabla de sucursales
   loop que no soporta subprocesos y Playwright los necesita.
 - `_open_session()`: login → pestaña del EPC → espera headers + registro del dispositivo →
   `_check_license()` (heartbeat propio; si da 403, `_claim_license()`).
+- `_sign_in()`: completa el formulario del portal y espera `/landingpage/`. Si el portal muestra
+  un error de contraseña o de cuenta bloqueada, o el formulario sigue a la vista al vencer
+  `EPC_LOGIN_TIMEOUT_SECONDS`, es un rechazo (`EPCAuthError`, `EPCAccountLockedError`): la
+  sesión queda frenada en memoria (`auth_error`) hasta que se cargue la contraseña nueva, para
+  no bloquear la cuenta en Nissan. **El texto exacto del error del portal no está medido**: se
+  detecta por palabras («incorrect», «inválid», «bloquead», «locked»...).
+- `verify_login()`: solo `_sign_in()` en un contexto aparte, sin abrir el EPC ni tomar la
+  licencia. Lo usa la prueba al cargar la cuenta.
 - `_capture_api_headers()`: escucha todos los pedidos del contexto y se queda con los últimos
   headers, el `afx` y el vencimiento del JWT.
 - `_watch_session_responses()`: si el heartbeat de la app da 403 o 401, marca la licencia o la
@@ -473,8 +481,9 @@ Por eso el backend agrupa y mide distancias con su propia tabla de sucursales
 - `_complete_login()`: bucle que completa lo que IAS pida (email y contraseña en dos pasos, en
   uno solo, o nada si hay SSO) y termina cuando ve `/login/callback`. Registra en el log si hubo
   formulario o SSO.
-- Protección contra bloqueo de la cuenta: un rechazo de credenciales frena los reintentos hasta
-  reiniciar con credenciales nuevas; SAP caído → 60 s sin reintentar.
+- Protección contra bloqueo de la cuenta: un rechazo de credenciales frena los reintentos de
+  esa cuenta hasta que se carga la contraseña nueva (la prueba al guardarla cierra la sesión
+  frenada); SAP caído → 60 s sin reintentar. `verify_login()` es el mismo login, sin alerta.
 - Un `httpx.AsyncClient` persistente con las cookies por dominio. **Sólo el login se serializa**:
   las consultas corren en paralelo.
 - `_keep_alive()`: cada 5 min, mientras haya habido uso dentro de `SESSION_KEEPALIVE_HOURS`;
@@ -515,8 +524,9 @@ Por eso el backend agrupa y mide distancias con su propia tabla de sucursales
 - Sin navegador: un `httpx.AsyncClient` persistente. La sesión se abre en la primera consulta
   (login + `GET /` del localizador) y, si vence, se re-loguea una vez. Como el login es un
   solo POST, no hay keep-alive ni cookies guardadas en disco.
-- Un rechazo de credenciales frena los reintentos hasta reiniciar con credenciales nuevas;
-  Simetrical caído → 60 s sin reintentar (igual que SAP).
+- Un rechazo de credenciales frena los reintentos de esa cuenta hasta que se carga la
+  contraseña nueva; Simetrical caído → 60 s sin reintentar (igual que SAP). Si responde que
+  falta aceptar el contrato, es `PartLocatorContractError` (`contrato_pendiente`).
 - `group_by_province()`: suma los depósitos de cada sucursal, la ubica con `locator_branches.py`
   y mide la distancia en línea recta desde la ubicación de la sucursal activa (latitud y
   longitud de `branches`; sin ubicación, no hay distancias). Desde el 10 de noviembre de 2026
