@@ -216,8 +216,6 @@ Falta:
 - **Que la pre-cotización adelante también precio y stock**, no solo el EPC.
 - **Recomendaciones con las ventas** del DMS, cuando estén, y con los presupuestos guardados.
 - **Tolerancia a errores de tipeo** en el resolvedor y en las sugerencias.
-- **Que la plataforma vea los alias aprendidos** de cada concesionario y pueda pasarlos al
-  catálogo, para todos.
 - **Atributos por número de pieza** (óptica LED o halógena, temperatura del termostato) y una
   lista editable de palabras de posición y lado. La posición y el lado siguen en la descripción
   de la entrada.
