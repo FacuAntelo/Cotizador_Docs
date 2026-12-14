@@ -155,20 +155,64 @@ corregido queda **con opciones**, para confirmarlo con un clic.
 
 ## Lo que aprende
 
-`learned_aliases`, por concesionario (Row Level Security). Se guarda sola, sin validación:
+`learned_aliases`, por concesionario (Row Level Security). Cada alias tiene un estado
+(migración 0025):
 
-- **Al terminar una cotización**, lo que la IA resolvió con el catálogo y tuvo números en el
-  EPC: el pedido, sin mayúsculas ni acentos, queda apuntando a esas entradas. Un pedido se
-  aprende entero o nada («espejo» son el izquierdo y el derecho: si uno no tuvo números, no se
-  guarda). No se aprende lo que llevó una cantidad, lo ambiguo, lo que ya resolvió el
-  cotizador, ni la pieza que «ambos» sumó después.
-- **Al validar una sugerencia del asesor**: el pedido queda apuntando a esa familia. Si la
-  familia todavía no está en el catálogo, se cotiza por la familia con la descripción del
-  asesor; cuando la plataforma la aprueba, pasa a valer su entrada.
-- **«Corregir IA»** olvida lo aprendido para ese pedido. Si la corrección da con una pieza del
-  catálogo, esa es la que se aprende; si da una sugerencia, se aprende al validarla.
-- **«Eliminar y reportar error»** olvida lo aprendido para ese pedido y ese repuesto.
-  «Eliminar» a secas no olvida nada: el cliente puede simplemente no querer la pieza.
+- **Activo**: el cotizador lo usa y resuelve ese pedido sin IA, sin vencimiento.
+- **A validar**: el cotizador de ese concesionario lo usa igual durante 30 días
+  (`ALIAS_TRIAL_DAYS`). Si la plataforma lo confirma, pasa a activo y queda fijo. Si nadie lo
+  confirma, vence: el pedido vuelve a ir a la IA y, si alguien lo valida de nuevo, se usa
+  otros 30 días. También pasa a activo solo si el matcher aprende después ese mismo pedido
+  para el mismo repuesto.
+
+Hasta diciembre de 2026 todo se aprendía activo para siempre, y así entraron alias
+equivocados: «moldura de capot» como burlete de capot o «rejilla de aireación» como
+absorbedor de energía. Los dos venían del asesor, que había dado con una entrada del catálogo
+distinta de la del matcher, o de una validación apurada. Ahora solo queda activo lo que
+resolvió el matcher; lo demás se usa a prueba hasta que la plataforma lo revisa.
+
+Cuándo se aprende (el pedido sin mayúsculas ni acentos; los textos cortados como «faro tra» o
+«leyen» también):
+
+- **Al terminar una cotización**, lo que se resolvió con el catálogo y tuvo números en el EPC.
+  Un pedido se aprende entero o nada («espejo» son el izquierdo y el derecho: si uno no tuvo
+  números, no se guarda). No se aprende lo que llevó una cantidad, lo ambiguo, lo que ya
+  resolvió el cotizador, ni la pieza que «ambos» sumó después.
+  - Queda **activo** (origen `matcher`) si el matcher asignó la entrada y la familia que trajo
+    números es una de las suyas.
+  - Queda **a validar** (origen `asesor`) si la pieza la terminó encontrando el asesor. Si un
+    mismo pedido junta las dos cosas, todo queda a validar.
+- **Al validar o elegir una sugerencia del asesor** (origen `validacion`): a validar, apuntando
+  a esa familia. Elegir una opción del catálogo también valida. Si la familia todavía no está
+  en el catálogo, se cotiza por la familia con la descripción del asesor; cuando la plataforma
+  la aprueba, pasa a valer su entrada.
+- **«Corregir IA»** (origen `correccion`) olvida lo aprendido para ese pedido. Lo que da la
+  corrección queda a validar.
+
+Cuando el asesor da con una sola pieza del catálogo ya no la carga directo: la ofrece como
+sugerencia de una opción, con el nombre del catálogo. El log sigue diciendo «Asesor: X es
+NOMBRE, del catálogo.»: son los pedidos que el matcher no reconoció y estaban en el catálogo.
+El cruce con el catálogo lo hace el código, no el modelo: desde diciembre de 2026 el asesor ya
+no recibe la lista de repuestos del catálogo que comparten palabras con el pedido, y Monitoreo
+→ No reconocidos muestra lo que propuso con la entrada del catálogo que le corresponde.
+
+Cómo se olvida:
+
+- **«Eliminar y reportar error»** olvida lo aprendido para ese pedido y ese repuesto. Es el
+  botón principal del diálogo. «Eliminar» a secas no olvida nada: el cliente puede
+  simplemente no querer la pieza.
+- **Descartar una familia candidata** borra solo el alias de su última validación: si alguien
+  validó un burlete para «moldura de capot», se borra «moldura de capot» → burlete, no los
+  otros alias que tenga el burlete.
+- **Aprobar una familia candidata** borra los alias aprendidos cuyo texto pasó a ser alias de
+  la entrada: ya valen para todos.
+
+**Alias aprendidos** (Administración → Catálogo, solo la plataforma): los de todos los
+concesionarios, primero los a validar y después los más nuevos. De cada uno: el pedido, el
+repuesto, el origen, el concesionario, quién y cuándo, y el código de la cotización que lo
+creó, con el chasis. Los a validar dicen hasta cuándo se usan, o que ya vencieron. Se pueden confirmar, borrar o pasar al catálogo: el texto queda como
+alias de la entrada para todos y se borran los aprendidos con ese texto para esa entrada. Los
+que apuntan a una familia que no está en el catálogo pasan con la candidata.
 
 **Abreviaturas** (`user_abbreviations`), por usuario: botón «Abreviaturas» sobre el pedido. El
 repuestero escribe la abreviatura y elige del catálogo, por descripción, uno o varios repuestos
@@ -222,6 +266,8 @@ la plataforma la cambió, o `pb` ya existe o es un alias del catálogo, la deja 
   parecidas del catálogo tampoco.
 - **Lo ambiguo no tiene estado propio**: lo que nombra piezas distintas lo lee la IA, que lo
   marca ambiguo como antes.
-- **Los alias aprendidos son de cada concesionario.** No hay pantalla para que la plataforma
-  los vea o los generalice.
+- **Los alias aprendidos son de cada concesionario.** La plataforma los ve todos y los pasa al
+  catálogo de a uno, a mano.
+- **Un alias equivocado a validar se usa hasta 30 días** en su concesionario, si nadie lo
+  reporta con «Eliminar y reportar error» ni la plataforma lo borra antes.
 - **`POST /cotizar` (sin stream)** no usa `resueltos`: el front usa solo el stream.
