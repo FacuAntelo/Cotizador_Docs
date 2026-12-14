@@ -223,3 +223,64 @@ Falta:
   de la entrada.
 - **El asesor**: reutilizar sus respuestas por pedido y modelo de vehículo, y probar un modelo
   más barato con los casos guardados. Ahora se guarda su respuesta completa, que es la base.
+
+### 24. Fichas de repuestos: ambigüedades y piezas que el EPC no trae
+
+Propuesta inicial, sin decidir. Salió en diciembre de 2026, revisando los alias aprendidos y los
+repuestos que a los repuesteros les costó cotizar. Va aparte del plan de observabilidad y del
+asesor nuevo, que no la incluye.
+
+**El problema.** Ni el EPC ni la lista de precios distinguen piezas de una misma familia, y las
+descripciones del EPC suelen ser pobres o estar mal:
+
+- **Soportes de paragolpes trasero del Versa N17:** lleva dos por lado, uno largo y otro corto.
+  852209KE0A es el largo y 852209KE0B el corto (lo confirmó Facundo en el EPC). Los cuatro
+  números de los dos lados dicen «BRKT ASSY-RR BMPR SI»: solo cambia el precio.
+- **Faro trasero derecho de la X-Trail T33:** el exterior y el interior son de la familia 26550
+  (265506RA0A y 265506RF1A) y en la lista de precios los dos dicen «LAMP COMB RR,RH». En el EPC
+  se distinguen solo por el código de recambio: 26550 y 26550+A.
+
+**Tipos de ambigüedad**, con los casos de los repuesteros:
+
+| Tipo | Casos | Idea |
+|---|---|---|
+| Una familia, piezas distintas | Faro trasero interior y exterior; soportes largo y corto; llanta de posición o de auxilio; sondas lambda y sensores de fase y de rpm (varios por vehículo); bujes de barra delanteros y traseros | Ficha del número: cada uno con su descripción propia («largo», «interior», «auxilio») |
+| El lado falta o se cruza | Bieletas y sensores ABS (a veces tienen lado, a veces no); manijas iguales de los dos lados; bisagras 80400 y 80401 (la izquierda de un lado es la derecha del otro) | Regla en el código: si el mismo número sale para los dos lados o en dos familias, se muestra una vez con la cantidad |
+| Un conjunto que trae otras piezas | El compresor trae la polea, que también se vende aparte; parrillas con la moldura cromada incluida o por separado; el zócalo viene con el lateral de carrocería; el over fender puede venir en dos partes, con otra familia | Ficha de la entrada: «puede venir con» y «también se vende aparte». Ficha del número: si en ese vehículo la incluye |
+| El equipamiento cambia | Un termostato, dos (con familias distintas) o ninguno (caja termostática) | Ficha de la entrada: familias alternativas, que se buscan si la primera no trae nada |
+| Cómo le dicen | Hay quien le dice «alma trasera» al crash box, y la entrada 324 «ALMA TRASERA» es la viga | Alias, o una aclaración cuando el nombre sirve para las dos |
+| Nombres que se pisan | Emblema trasero y leyendas: la 84890 está en dos entradas, LEYENDAS (69) y EMBLEMA BAUL PORTON TRASERO (399); insignias en general | Ficha del número, o separar las entradas |
+| Lleva otra pieza | El airbag lleva también la computadora central (MODULO CENTRAL AIRBAG, entrada 132) | Ficha de la entrada: «lleva también», con un aviso en la fila y un botón para agregarla |
+
+**Dos fichas:**
+
+- **La de la entrada del catálogo.** La carga la plataforma y vale para todos los
+  concesionarios: qué puede traer, qué se vende aparte, qué lleva también, familias
+  alternativas, si el lado es opcional y si puede haber varias en el vehículo.
+- **La del número de pieza.** Se aprende: una descripción propia, para qué lado sirve y si
+  incluye otra pieza. La carga el repuestero desde la fila cuando una familia trae varios
+  números. Queda a validar, como los alias aprendidos; cuando la plataforma la confirma, vale
+  para todos los concesionarios, porque el número es el mismo. Si la búsqueda del EPC trae el
+  código de recambio (26550+A), la aplicabilidad y las fechas, se guardan solos: hoy el
+  cotizador guarda solo el número (hay que ver si la respuesta los trae).
+
+**Cómo se usarían:**
+
+- **En la fila:** cada número con su descripción propia, y se pueden agregar varios (los dos
+  soportes de cada lado).
+- **En el resolvedor:** «interior», «largo» o «auxilio» en el pedido eligen el número.
+- **En el asesor:** recibe las notas de las entradas en juego, para aclarar lo que corresponde.
+
+**Repuestos que el EPC no trae pero corresponden al modelo.** Por ejemplo, códigos
+promocionales de escobillas y sensores especiales, como el regulador de presión de la D40 o el
+sensor de agua del filtro de combustible de la D23. También repuestos del catálogo que el EPC
+no trae para ese modelo. Idea: números cargados a mano por modelo, que el cotizador ofrece
+junto con lo del EPC.
+
+**Por definir:**
+
+- Cómo carga el repuestero la ficha del número sin frenar la cotización.
+- Si la ficha del número vale solo en su concesionario hasta que la plataforma la confirma.
+- Dónde se cargan los números que el EPC no trae: por modelo, por versión o por chasis.
+- Qué hace el cotizador cuando el pedido dice algo («interior») que ninguna ficha conoce.
+- Relación con el punto «Atributos por número de pieza» del 12.
