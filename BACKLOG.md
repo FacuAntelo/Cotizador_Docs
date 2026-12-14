@@ -219,5 +219,22 @@ Falta:
 - **Atributos por número de pieza** (óptica LED o halógena, temperatura del termostato) y una
   lista editable de palabras de posición y lado. La posición y el lado siguen en la descripción
   de la entrada.
-- **El asesor**: reutilizar sus respuestas por pedido y modelo de vehículo, y probar un modelo
-  más barato con los casos guardados. Ahora se guarda su respuesta completa, que es la base.
+- **El asesor**: reutilizar sus respuestas por pedido y modelo de vehículo. Medirlo con casos
+  fijos es el 25.
+
+### 25. Medir el asesor con casos fijos (evals)
+
+Pedido el 14/12/2026, al pasar el asesor a Sonnet 5.5 con búsqueda web (el plan de
+observabilidad de cotizaciones, etapa 3). Quedó fuera de esa etapa. Hoy no hay forma de saber
+si un cambio de modelo, de esfuerzo o del prompt lo mejora o lo empeora: se prueba a mano con
+algún pedido.
+
+- **Un juego de casos fijos** sacado de productivo: pedido, vehículo, lo que entendió el
+  matcher y la respuesta correcta (lo que el repuestero validó, eligió o presupuestó; Monitoreo
+  ya guarda la consulta completa y cómo terminó cada ítem). Con casos de pieza única, de
+  opciones, de kits y de piezas que el vehículo no lleva.
+- **Un script que los corra** contra el asesor y diga cuántos acierta, cuánto cuesta y cuánto
+  tarda, para comparar modelos, esfuerzos, el resumen del razonamiento y la búsqueda web.
+- **Empezar a usar evals**: la skill `claude-api` tiene `build-eval` para armarlo (de dónde
+  salen los casos, cómo se califica y el costo de cada corrida) y `hillclimb` para mejorar el
+  prompt contra él. Cada corrida gasta en la API: se acuerda el presupuesto antes.

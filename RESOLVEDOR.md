@@ -192,6 +192,9 @@ Cuándo se aprende (el pedido sin mayúsculas ni acentos; los textos cortados co
 Cuando el asesor da con una sola pieza del catálogo ya no la carga directo: la ofrece como
 sugerencia de una opción, con el nombre del catálogo. El log sigue diciendo «Asesor: X es
 NOMBRE, del catálogo.»: son los pedidos que el matcher no reconoció y estaban en el catálogo.
+El cruce con el catálogo lo hace el código, no el modelo: desde diciembre de 2026 el asesor ya
+no recibe la lista de repuestos del catálogo que comparten palabras con el pedido, y Monitoreo
+→ No reconocidos muestra lo que propuso con la entrada del catálogo que le corresponde.
 
 Cómo se olvida:
 

@@ -189,7 +189,7 @@ Para cada request:
 
 | Etapa | Dónde |
 |---|---|
-| `claude.match`, `claude.asesor.propuesta`, `claude.asesor.eleccion` | Llamadas a Claude (`llm_call()`) |
+| `claude.match`, `claude.asesor.propuesta`, `claude.asesor.eleccion`, `claude.asesor.correccion.propuesta`, `claude.asesor.correccion.eleccion` | Llamadas a Claude (`llm_call()`) |
 | `epc.vehiculo`, `epc.familia` (con la familia) | Búsquedas en la API del EPC |
 | `epc.login`, `epc.licencia` | Apertura de sesión y toma de licencia del EPC |
 | `sap.login`, `sap.stock` | Login SAML y consulta de stock |
@@ -260,8 +260,12 @@ le preguntó a la IA y repetirlo (`app/services/llm_payloads.py`):
 La consulta y la respuesta se vacían a los `RETENTION_LLM_BODIES_DAYS` días (90); la fila,
 con sus tokens y su costo, sigue los 395 de `llm_calls`.
 
-Operaciones: `match` (matcher, Sonnet 5.5 con esfuerzo `ANTHROPIC_EFFORT`), `asesor.propuesta` y `asesor.eleccion` (asesor,
-Opus con esfuerzo `ANTHROPIC_ADVISOR_EFFORT`).
+Operaciones: `match` (matcher, Sonnet 5.5 con esfuerzo `ANTHROPIC_EFFORT`), `asesor.propuesta` y
+`asesor.eleccion` (asesor, Sonnet 5.5 con esfuerzo `ANTHROPIC_ADVISOR_EFFORT`; la propuesta puede
+buscar en la web) y `asesor.correccion.propuesta` y `asesor.correccion.eleccion` («Corregir IA»,
+Opus 5.5 con esfuerzo `ANTHROPIC_CORRECTION_EFFORT`). Si la API pausa una respuesta del asesor
+(`pause_turn`), cada vuelta es una llamada más de la misma operación. Las correcciones empiezan
+con `asesor`: el tope diario las apaga junto con el asesor.
 
 ### Precios
 
@@ -334,7 +338,8 @@ conviene apagarla.
   responde 503 con ese mensaje. Con `todo`, la cotización responde 503 con «La IA llegó
   al límite de gasto de hoy…».
 - Referencia para dimensionarlo: una llamada del matcher cuesta del orden de milésimas
-  de dólar; una consulta al asesor (dos llamadas a Opus), del orden de varios centavos.
+  de dólar; una consulta al asesor (dos llamadas a Sonnet 5.5, más US$ 0,01 por búsqueda
+  web), del orden de unos centavos; una corrección (con Opus 5.5), algo más.
   Con US$ 1 por día entran decenas de consultas al asesor: mirá Monitoreo → Costos IA
   las primeras semanas y ajustá el tope con datos.
 
