@@ -237,6 +237,29 @@ Toda llamada pasa por `llm_call()` (`app/services/llm_usage.py`), que:
 4. lo suma al gasto del día y al request (costo por cotización);
 5. deja la fila en `llm_calls`, **también si la llamada falló** (sin tokens, con el error).
 
+### La consulta completa
+
+Cada fila de `llm_calls` guarda además la consulta y la respuesta enteras, para ver qué se
+le preguntó a la IA y repetirlo (`app/services/llm_payloads.py`):
+
+- **El pedido, tal cual se mandó.** Un hook de httpx en el cliente de Anthropic copia el
+  cuerpo del POST a `/v1/messages` y el encabezado `anthropic-beta`. No se arma de nuevo: es
+  lo que salió. Los encabezados no se guardan (llevan la API key).
+- **Los textos fijos van aparte.** El system prompt, el esquema de la respuesta y las
+  herramientas se guardan una sola vez en `llm_fixed_texts`, por su hash (sha256): en la
+  consulta quedan como `{"$texto": "<hash>"}` y la fila guarda `system_hash`, `schema_hash`
+  y `tools_hash`. Cada hash nuevo de una operación es una **versión** (v1, v2…), que
+  Monitoreo → Prompts compara línea por línea.
+- **La respuesta**, sin firmas, sin contenido cifrado ni `redacted_thinking`; un texto de más
+  de 20.000 caracteres se recorta.
+- **De qué cotización e ítem es** (`quote_request_id`, `item_index`) y su `trace_id`. Las
+  consultas de «Corregir IA» llevan la cotización y el ítem que manda el front.
+- **Cuántas búsquedas web hizo** (`web_searches`): cuestan US$ 10 cada 1.000 y se suman al
+  costo de la llamada.
+
+La consulta y la respuesta se vacían a los `RETENTION_LLM_BODIES_DAYS` días (90); la fila,
+con sus tokens y su costo, sigue los 395 de `llm_calls`.
+
 Operaciones: `match` (matcher, Sonnet 5.5 con esfuerzo `ANTHROPIC_EFFORT`), `asesor.propuesta` y `asesor.eleccion` (asesor,
 Opus con esfuerzo `ANTHROPIC_ADVISOR_EFFORT`).
 
@@ -338,6 +361,42 @@ producción. Se conserva `RETENTION_QUOTES_DAYS` días (90).
 
 Las correcciones al asesor se cuentan como requests a `/cotizar/asesor`: que el vendedor
 corrija poco es la mejor señal de que el asesor acierta.
+
+### El recorrido de cada ítem
+
+Cada ítem de la cotización corre con su posición marcada (`working_on()` en
+`app/core/observability/items.py`), así lo que pasa queda anotado en su ítem y se guarda con
+la cotización (`recorrido` en `quote_runs.items`):
+
+- las familias que buscó el matcher y las del asesor, cada una con **de dónde salieron sus
+  números**: `vivo` (se le preguntó al EPC), `guardado` (lo que contestó antes para ese
+  chasis) o `error` (falló la consulta);
+- los pasos del asesor: qué familias propuso y en qué lista, si buscó en la web, qué
+  eligió y con qué confianza, o si se salteó la elección.
+
+Qué lo reconoció (un alias aprendido, el cotizador sin IA o el matcher) no se guarda: se
+calcula al leerlo, cruzando el pedido con los alias aprendidos.
+
+### Cómo terminó cada ítem
+
+Lo que hace el repuestero con la fila queda en `quote_item_feedback`, con el código de la
+cotización y la posición del ítem (el front los manda en cada acción): `elegido` (piezas de
+un kit), `validado`, `descartado`, `corregido`, `eliminado`, `reportado` y `presupuestado`
+(lo guardó en un presupuesto). Las acciones anteriores, sin esos datos, se cruzan por
+chasis y pedido.
+
+Con eso, un solo criterio (`app/services/quote_review.py`) decide cómo terminó cada ítem, y
+Calidad IA y Sin resultado cuentan lo mismo:
+
+| Estado | Cuándo |
+|---|---|
+| `resuelto` | Salió con número, sin pasar por el asesor |
+| `resuelto_asesor` | Eligió, validó o presupuestó una opción del asesor |
+| `opciones_sin_elegir` | El asesor dio opciones y no quedó ninguna acción |
+| `descartado` | Descartó la sugerencia del asesor |
+| `eliminado` | Sacó la fila |
+| `reportado` | Sacó la fila reportando un error |
+| `sin_resultado` | Sin número y sin opciones |
 
 ---
 
@@ -462,14 +521,19 @@ Pestaña de Administración en el front (`/administracion/monitoreo`; `/monitore
 ahí). **Solo la ve quien tiene el permiso `monitoreo.ver`**, que es del administrador de
 plataforma: para los demás el menú no muestra el acceso y la API responde 403. Período:
 hoy, 7 o 30 días (en la hora local). Se puede ver una sola organización (`?organizacion=`):
-los recursos del servidor y las alertas son de todas. Se refresca sola cada minuto.
+los recursos del servidor y las alertas son de todas. Costos, Calidad IA, Sin resultado, No
+reconocidos y Negocio se filtran además por usuario y sucursal (`?usuario=`, `?sucursal=`) y
+muestran los nombres. Se refresca sola cada minuto.
 
 | Sección | Qué muestra | Endpoint |
 |---|---|---|
-| Rastrear un código | Todo lo de un `request_id` | `GET /monitoreo/requests/{codigo}` |
+| Rastrear un código | Todo lo de un `request_id`; si es una cotización, el recorrido de cada ítem paso por paso y cada consulta a la IA completa («Ver consulta», «Copiar la consulta») | `GET /monitoreo/requests/{codigo}`, `GET /monitoreo/cotizaciones/{codigo}`, `GET /monitoreo/llamadas-ia/{id}` |
 | Rendimiento | Requests, % de errores, p50/p95/p99 por ruta, rechazos por límite, los 20 más lentos y los errores recientes | `GET /monitoreo/rendimiento` |
-| Costos IA | Gasto de hoy frente al tope, por día, operación, modelo y usuario; costo por cotización; caché | `GET /monitoreo/costos` |
-| Calidad IA | Ítems sin resultado, al asesor, correcciones, confianza, tiempo hasta el primer repuesto, últimas cotizaciones | `GET /monitoreo/calidad-ia` |
+| Costos IA | Gasto de hoy frente al tope, por día, operación, modelo y usuario; costo por cotización; caché; búsquedas web | `GET /monitoreo/costos` |
+| Calidad IA | Ítems sin resultado, al asesor, cómo terminó cada ítem, correcciones, confianza, tiempo hasta el primer repuesto, últimas cotizaciones | `GET /monitoreo/calidad-ia` |
+| Sin resultado | Los ítems de un estado (por defecto, sin resultado) con su recorrido, y los errores reportados | `GET /monitoreo/sin-resultado?estado=` |
+| No reconocidos | Lo que el matcher no reconoció y el asesor encontró en el catálogo, con su alias aprendido: «Confirmar» o «Pasar al catálogo» | `GET /monitoreo/no-reconocidos` |
+| Prompts | Las versiones del system prompt, el esquema y las herramientas de cada operación, y qué cambió entre dos | `GET /monitoreo/prompts`, `GET /monitoreo/prompts/{hash}` |
 | Integraciones | Logins y licencias, tiempos de cada consulta externa, fallas recientes, stock del taller | `GET /monitoreo/integraciones` |
 | Negocio | Cotizaciones → presupuestos → aceptados → con pedido, montos, por día y por usuario | `GET /monitoreo/negocio` |
 | Recursos | RAM del backend y de Chromium, CPU, atraso del loop | `GET /monitoreo/recursos` |
@@ -650,8 +714,10 @@ y al apagar espera unos segundos a que venzan los reintentos.
 |---|---|---|
 | `observability.request_log` | Un request: ruta, estado, tiempos, etapas, atributos, error | `RETENTION_REQUESTS_DAYS` (90) |
 | `observability.dependency_events` | Logins y licencias de EPC, SAP y el localizador | `RETENTION_EVENTS_DAYS` (90) |
-| `app.llm_calls` | Cada llamada a Claude: modelos, tokens, costo, error | `RETENTION_LLM_CALLS_DAYS` (395: comparar un año con otro) |
-| `app.quote_runs` | Cada cotización: pedido, chasis, resultado por ítem, costo | `RETENTION_QUOTES_DAYS` (90) |
+| `app.llm_calls` | Cada llamada a Claude: modelos, tokens, costo, búsquedas web, error, cotización e ítem; la consulta y la respuesta completas | `RETENTION_LLM_CALLS_DAYS` (395: comparar un año con otro); la consulta y la respuesta, `RETENTION_LLM_BODIES_DAYS` (90) |
+| `app.llm_fixed_texts` | Los system prompts, esquemas y herramientas, uno por hash | No vence (pocas filas) |
+| `app.quote_runs` | Cada cotización: pedido, chasis, resultado y recorrido por ítem, costo | `RETENTION_QUOTES_DAYS` (90) |
+| `app.quote_item_feedback` | Lo que hizo el repuestero con cada ítem, con la cotización y la posición | No vence |
 | `observability.runtime_samples` | RAM, CPU, Chromium y atraso del loop | `RETENTION_RUNTIME_DAYS` (30) |
 | `observability.alert_events` | Alertas disparadas, repetidas y resueltas | `RETENTION_ALERTS_DAYS` (90) |
 | `observability.frontend_events` | Web Vitals, errores de JavaScript y tiempos del navegador | `RETENTION_FRONTEND_DAYS` (90) |
@@ -710,7 +776,9 @@ SELECT count(*) FROM observability.request_log_default;
   cuerpos de los requests ni datos del cliente final (nombre, teléfono). Los presupuestos
   sí tienen esos datos, pero en sus propias tablas, no en las de observabilidad.
 - **Sí se guarda** el texto del pedido y el chasis en `quote_runs` (decidido para poder
-  evaluar la IA con casos reales), 90 días.
+  evaluar la IA con casos reales), 90 días. También la consulta completa a la IA en
+  `llm_calls` (lleva el pedido y los datos del vehículo, no los del cliente), 90 días; sin
+  los encabezados, que llevan la API key.
 - La IP de quien llama queda en `request_log` (hasta que haya login es lo único que
   distingue a quién se le cuentan los límites).
 - Las trazas de OpenTelemetry no llevan el texto de los prompts.
@@ -748,7 +816,7 @@ Todas en el `.env` del backend (con su explicación en `.env.example` y en el do
 | Alertas | `ALERTS_ENABLED`, `ALERTS_CHECK_SECONDS`, `ALERTS_REPEAT_MINUTES`, `ALERT_ERROR_RATE_PCT`, `ALERT_ERROR_RATE_WINDOW_MINUTES`, `ALERT_MIN_REQUESTS`, `ALERT_QUOTE_P95_SECONDS`, `ALERT_QUOTE_WINDOW_MINUTES`, `ALERT_QUOTE_MIN_SAMPLES`, `ALERT_LOGIN_FAILURES`, `ALERT_LOOP_LAG_MS`, `ALERT_DMS_BUSINESS_HOURS`, `ALERT_DMS_BUSINESS_DAYS` |
 | Telemetría del front | `TELEMETRY_MAX_EVENTS`, `TELEMETRY_MAX_BYTES` (y `VITE_TELEMETRY` en el front) |
 | Trazas | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_ENVIRONMENT`, `OTEL_TRACES_SAMPLE_RATIO`, `OTEL_EXCLUDED_URLS` |
-| Retención | `RETENTION_REQUESTS_DAYS`, `RETENTION_EVENTS_DAYS`, `RETENTION_LLM_CALLS_DAYS`, `RETENTION_QUOTES_DAYS`, `RETENTION_DMS_UPLOADS_DAYS`, `RETENTION_RUNTIME_DAYS`, `RETENTION_ALERTS_DAYS`, `RETENTION_FRONTEND_DAYS` |
+| Retención | `RETENTION_REQUESTS_DAYS`, `RETENTION_EVENTS_DAYS`, `RETENTION_LLM_CALLS_DAYS`, `RETENTION_LLM_BODIES_DAYS`, `RETENTION_QUOTES_DAYS`, `RETENTION_DMS_UPLOADS_DAYS`, `RETENTION_RUNTIME_DAYS`, `RETENTION_ALERTS_DAYS`, `RETENTION_FRONTEND_DAYS` |
 
 ---
 
