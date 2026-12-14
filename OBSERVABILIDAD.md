@@ -248,8 +248,15 @@ le preguntó a la IA y repetirlo (`app/services/llm_payloads.py`):
 - **Los textos fijos van aparte.** El system prompt, el esquema de la respuesta y las
   herramientas se guardan una sola vez en `llm_fixed_texts`, por su hash (sha256): en la
   consulta quedan como `{"$texto": "<hash>"}` y la fila guarda `system_hash`, `schema_hash`
-  y `tools_hash`. Cada hash nuevo de una operación es una **versión** (v1, v2…), que
-  Monitoreo → Prompts compara línea por línea.
+  y `tools_hash`. Cada hash nuevo de un prompt es una **versión** (v1, v2…).
+- **Los prompts de hoy, sin esperar una consulta.** Al arrancar, el backend guarda los
+  textos fijos que se mandarían hoy (`app/services/prompt_texts.py`): el del matcher lleva
+  el catálogo, así que un cambio del catálogo es una versión nueva. Monitoreo → Prompts
+  marca esa como la **actual**, aunque todavía no la haya usado ninguna consulta; si el
+  catálogo cambió después de arrancar, la arma en el momento y la guarda.
+- **Un prompt que mandan varias consultas se ve una vez.** El system prompt del asesor es
+  el mismo para la propuesta y la elección, y «Corregir IA» manda lo mismo que el asesor con
+  otro modelo (`prompt_group` en `app/services/monitoring_quotes.py`).
 - **La respuesta**, sin firmas, sin contenido cifrado ni `redacted_thinking`; un texto de más
   de 20.000 caracteres se recorta.
 - **De qué cotización e ítem es** (`quote_request_id`, `item_index`) y su `trace_id`. Las
@@ -535,10 +542,10 @@ muestran los nombres. Se refresca sola cada minuto.
 | Rastrear un código | Todo lo de un `request_id`; si es una cotización, el recorrido de cada ítem paso por paso y cada consulta a la IA completa («Ver consulta», «Copiar la consulta») | `GET /monitoreo/requests/{codigo}`, `GET /monitoreo/cotizaciones/{codigo}`, `GET /monitoreo/llamadas-ia/{id}` |
 | Rendimiento | Requests, % de errores, p50/p95/p99 por ruta, rechazos por límite, los 20 más lentos y los errores recientes | `GET /monitoreo/rendimiento` |
 | Costos IA | Gasto de hoy frente al tope, por día, operación, modelo y usuario; costo por cotización; caché; búsquedas web | `GET /monitoreo/costos` |
-| Calidad IA | Ítems sin resultado, al asesor, cómo terminó cada ítem, correcciones, confianza, tiempo hasta el primer repuesto, últimas cotizaciones | `GET /monitoreo/calidad-ia` |
+| Calidad IA | Ítems sin resultado, al asesor, cómo terminó cada ítem, correcciones, confianza, tiempo hasta el primer repuesto, últimas cotizaciones. Cada estado abre Sin resultado con ese estado elegido | `GET /monitoreo/calidad-ia` |
 | Sin resultado | Los ítems de un estado (por defecto, sin resultado) con su recorrido, y los errores reportados | `GET /monitoreo/sin-resultado?estado=` |
 | No reconocidos | Lo que el matcher no reconoció y el asesor encontró en el catálogo, con su alias aprendido: «Confirmar» o «Pasar al catálogo» | `GET /monitoreo/no-reconocidos` |
-| Prompts | Las versiones del system prompt, el esquema y las herramientas de cada operación, y qué cambió entre dos | `GET /monitoreo/prompts`, `GET /monitoreo/prompts/{hash}` |
+| Prompts | Cada prompt del matcher y del asesor (system prompt, esquema, herramientas), cerrado. Se abre en un popup con sus versiones y un diff como el de GitHub: la actual contra la anterior, o la elegida contra la actual; «Ocultar cambios» la deja limpia | `GET /monitoreo/prompts`, `GET /monitoreo/prompts/{hash}` |
 | Integraciones | Logins y licencias, tiempos de cada consulta externa, fallas recientes, stock del taller | `GET /monitoreo/integraciones` |
 | Negocio | Cotizaciones → presupuestos → aceptados → con pedido, montos, por día y por usuario | `GET /monitoreo/negocio` |
 | Recursos | RAM del backend y de Chromium, CPU, atraso del loop | `GET /monitoreo/recursos` |
