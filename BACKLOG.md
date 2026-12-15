@@ -108,10 +108,39 @@ sensor de agua del filtro de combustible de la D23. También repuestos del catá
 no trae para ese modelo. Idea: números cargados a mano por modelo, que el cotizador ofrece
 junto con lo del EPC.
 
+**Primer paso, decidido el 15/12/2026.** Salió de un error en productivo: si el EPC traía
+varios números de una familia, se cotizaba uno y el otro quedaba escondido detrás de ⇄ como
+«alternativa compatible». Las compatibilidades salen solo de las cargadas en el sistema (o más
+adelante de una sección del EPC que lo diga), nunca de que el EPC devuelva dos números. Ya
+está el arreglo rápido: si no figuran compatibles, la fila los muestra como opciones para
+elegir, sin aclaración (CONTEXT.md, sección 4). Falta:
+
+- **Si figuran compatibles en el sistema**, se cotiza directo, sin consultar a nadie.
+- **Si no**, un agente con Sonnet y búsqueda web, con un prompt sencillo, recibe los números
+  completos, el pedido y el vehículo, y busca en internet las diferencias entre ellos, si las
+  hay. Devuelve una aclaración por número («interior, lado portón»; «largo») y si el pedido ya
+  dice cuál es.
+- **Si el pedido define uno**, se cotiza ese directo y se aclara en la fila. Ej.: «soporte
+  trasero derecho largo» en un Versa cotiza el largo y descarta el corto. Si no, se muestran
+  todos con su aclaración para que el repuestero elija uno o varios, como con el asesor. Ej.:
+  «faro trasero der» en una Kicks muestra los dos, uno interior (lado portón) y otro exterior
+  (lado paragolpes). «faro tras der interno» hubiera ido directo al interior.
+- **Se guarda la aclaración de cada número**, también la del descartado (el corto queda como
+  corto). La próxima vez que salten esos números no se consulta: si el pedido nombra una
+  («corto», «interno»), va directo; si no, opciones con su aclaración.
+- **Vale para todos los concesionarios** apenas se guarda, porque el número es el mismo. La
+  plataforma la ve, la corrige o la borra en Administración → Catálogo.
+- **Sin diferencias**, o si la búsqueda dice que son la misma pieza: se muestran las opciones
+  con la aclaración de que podrían ser compatibles, aunque esa compatibilidad no figura en el
+  sistema. Se guarda «sin diferencias conocidas» para no volver a consultar.
+- **Si la aclaración está mal**, el repuestero solo la reporta: se borran las de esos números,
+  la próxima vez se vuelve a consultar y la plataforma ve el reporte.
+
 **Por definir:**
 
 - Cómo carga el repuestero la ficha del número sin frenar la cotización.
-- Si la ficha del número vale solo en su concesionario hasta que la plataforma la confirma.
+- Si la ficha que cargue el repuestero a mano vale solo en su concesionario hasta que la
+  plataforma la confirma (la aclaración de la búsqueda vale para todos: ver el primer paso).
 - Dónde se cargan los números que el EPC no trae: por modelo, por versión o por chasis.
 - Qué hace el cotizador cuando el pedido dice algo («interior») que ninguna ficha conoce.
 - Relación con el punto «Atributos por número de pieza» del 12.

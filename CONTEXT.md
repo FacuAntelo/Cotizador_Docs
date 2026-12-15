@@ -342,6 +342,31 @@ para el vehículo. Esos ítems vuelven con `nombre=null`, la `sugerencia` del as
 del catálogo). Si el EPC está caído, el ítem del catálogo queda sin número y no se consulta al
 asesor, que tampoco podría buscar.
 
+**Varios números del EPC para una familia** (hotfix de diciembre de 2026). Pueden ser la misma
+pieza (uno reemplaza al otro) o piezas distintas con el mismo nombre: los soportes largo y
+corto del paragolpes trasero del Versa (852209KE0A y 852209KE0B) o el faro trasero interior y
+el exterior de la Kicks. Que dos números sean la misma pieza sale **solo** de las
+compatibilidades cargadas en el sistema: la lista de reemplazos de Nissan y las de los usuarios
+(`compatible_numbers` en `app/routers/compatibility.py`, de la organización del pedido). Nunca
+de que el EPC o el asesor los hayan devuelto juntos.
+
+- `CotizarService` agrupa los números por esas compatibilidades (`app/services/part_variants.py`).
+  Si quedan en un grupo, se cotiza como siempre: un número y los demás detrás de ⇄.
+- Si quedan varios grupos, el ítem vuelve sin `numeros` y con una `sugerencia` de
+  `origen: "epc"`: una opción por grupo, con el nombre del catálogo en `descripcion` y en
+  `catalogo`. En el front es el mismo grupo de opciones del asesor, sin la marca «IA»: se marca
+  una o varias y «Agregar N» las suma, cada una en su fila, sin validar nada (no crea candidatas
+  ni alias). Monitoreo registra la elección como `elegido`.
+- Las opciones del asesor también: si junta en una opción números que no figuran compatibles,
+  se separan en una opción por pieza. Y una familia puede tener varias opciones (antes el asesor
+  se quedaba con la primera de cada familia).
+- Si la consulta de compatibilidades falla, cada número queda como una pieza distinta.
+- En Monitoreo el ítem guarda `variantes_epc` (los números de cada opción) en vez de `asesor`,
+  no cuenta como ítem del asesor y queda `resuelto` cuando se elige una.
+
+El primer paso de las fichas del 24 (el asesor que busca las diferencias y la aclaración
+guardada por número) se arma sobre esto: ver BACKLOG.md.
+
 **Agregar un repuesto por número** — `GET /precios/repuestos?numero=…` (permiso `cotizar`).
 Debajo de la tabla, el vendedor escribe un número de pieza, completo o una parte (con guiones,
 espacios o minúsculas, da igual). El backend busca en la lista de precios de Nissan (unos 43.000
